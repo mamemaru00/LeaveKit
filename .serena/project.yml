@@ -1,0 +1,62 @@
+project_name: LeaveKit
+project_type: hybrid
+language: typescript
+description: "従業員有給管理システム - Laravel API + Next.js フロントエンド"
+technologies:
+  - Laravel 10.x
+  - Next.js 15.x
+  - TypeScript
+  - Tailwind CSS
+  - MySQL 8.0
+  - Docker
+  - Laravel Sanctum
+
+structure:
+  backend:
+    path: "backend/"
+    type: laravel
+    description: "Laravel API backend with Sanctum authentication"
+    key_files:
+      - "app/Models/User.php"
+      - "app/Models/LeaveRequest.php"
+      - "app/Http/Controllers/Api/"
+      - "database/migrations/"
+      - "routes/api.php"
+  frontend:
+    path: "frontend/"
+    type: nextjs
+    description: "Next.js frontend with TypeScript and Tailwind CSS"
+    key_files:
+      - "src/app/"
+      - "src/components/"
+      - "src/contexts/"
+      - "src/lib/"
+
+ignore_patterns:
+  - "vendor/"
+  - "node_modules/"
+  - ".git/"
+  - "storage/logs/"
+  - "storage/cache/"
+  - ".next/"
+  - "dist/"
+  - "*.log"
+
+focus_areas:
+  - authentication
+  - leave_management
+  - user_management
+  - api_endpoints
+  - frontend_components
+
+features:
+  - "ユーザー認証（管理者・従業員）"
+  - "有給休暇申請機能"
+  - "申請承認ワークフロー"
+  - "有給残高管理"
+  - "申請履歴閲覧"
+  - "CSVエクスポート機能"
+
+development_status: "完了・テスト済み"
+api_base_url: "http://localhost:8000/api"
+frontend_url: "http://localhost:3000"

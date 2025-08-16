@@ -1,0 +1,28 @@
+default_context: ide-assistant
+project_types:
+  laravel:
+    patterns:
+      - "composer.json"
+      - "artisan"
+    ignore_patterns:
+      - "vendor/"
+      - "node_modules/"
+      - ".git/"
+      - "storage/logs/"
+      - "storage/cache/"
+  nextjs:
+    patterns:
+      - "package.json"
+      - "next.config.js"
+    ignore_patterns:
+      - "node_modules/"
+      - ".next/"
+      - ".git/"
+      - "dist/"
+contexts:
+  ide-assistant:
+    description: "IDE assistant for code understanding and project navigation"
+    capabilities:
+      - semantic_search
+      - code_analysis
+      - project_structure
