@@ -8,16 +8,8 @@ use Illuminate\Http\JsonResponse;
 use Carbon\Carbon;
 use App\Models\LeaveRequest;
 use App\Models\User;
-use App\Application\Services\LeaveRequestApplicationService;
-
 class LeaveRequestController extends Controller
 {
-    private LeaveRequestApplicationService $leaveRequestApplicationService;
-
-    public function __construct(LeaveRequestApplicationService $leaveRequestApplicationService)
-    {
-        $this->leaveRequestApplicationService = $leaveRequestApplicationService;
-    }
 
     /**
      * 有給申請一覧取得
@@ -56,8 +48,8 @@ class LeaveRequestController extends Controller
                     'name' => $request->user->name,
                     'email' => $request->user->email,
                 ],
-                'start_date' => $request->start_date->format('Y-m-d'),
-                'end_date' => $request->end_date->format('Y-m-d'),
+                'start_date' => $request->start_date,
+                'end_date' => $request->end_date,
                 'days' => $request->days,
                 'reason' => $request->reason,
                 'status' => $request->status,
@@ -84,38 +76,65 @@ class LeaveRequestController extends Controller
         ]);
 
         $user = $request->user();
-
-        try {
-            $leaveRequestId = $this->leaveRequestApplicationService->createLeaveRequest(
-                $user->id,
-                $request->start_date,
-                $request->end_date,
-                $request->reason ?? ''
-            );
-
-            $leaveRequest = LeaveRequest::with('user:id,name,email')->find($leaveRequestId);
-
+        $startDate = Carbon::parse($request->start_date);
+        $endDate = Carbon::parse($request->end_date);
+        
+        // 日数計算（平日のみ）
+        $days = $this->calculateBusinessDays($startDate, $endDate);
+        
+        // 有給残日数チェック
+        $usedDays = $user->leaveRequests()
+            ->where('status', 'approved')
+            ->sum('days');
+        $remainingDays = $user->annual_leave_days + $user->carryover_days - $usedDays;
+        
+        if ($days > $remainingDays) {
             return response()->json([
-                'id' => $leaveRequest->id,
-                'user_id' => $leaveRequest->user_id,
-                'start_date' => $leaveRequest->start_date->format('Y-m-d'),
-                'end_date' => $leaveRequest->end_date->format('Y-m-d'),
-                'days' => $leaveRequest->days,
-                'reason' => $leaveRequest->reason,
-                'status' => $leaveRequest->status,
-                'created_at' => $leaveRequest->created_at->format('Y-m-d H:i:s'),
-            ], 201);
-        } catch (\DomainException $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => ['general' => [$e->getMessage()]]
-            ], 422);
-        } catch (\InvalidArgumentException $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-                'errors' => ['general' => [$e->getMessage()]]
+                'message' => 'Insufficient remaining leave days',
+                'errors' => ['general' => ['Insufficient remaining leave days']]
             ], 422);
         }
+        
+        // 重複チェック
+        $overlapping = LeaveRequest::where('user_id', $user->id)
+            ->where('status', '!=', 'cancelled')
+            ->where('status', '!=', 'rejected')
+            ->where(function ($query) use ($startDate, $endDate) {
+                $query->whereBetween('start_date', [$startDate, $endDate])
+                    ->orWhereBetween('end_date', [$startDate, $endDate])
+                    ->orWhere(function ($q) use ($startDate, $endDate) {
+                        $q->where('start_date', '<=', $startDate)
+                          ->where('end_date', '>=', $endDate);
+                    });
+            })
+            ->exists();
+            
+        if ($overlapping) {
+            return response()->json([
+                'message' => 'The requested period overlaps with an existing leave request',
+                'errors' => ['general' => ['The requested period overlaps with an existing leave request']]
+            ], 422);
+        }
+        
+        $leaveRequest = LeaveRequest::create([
+            'user_id' => $user->id,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'days' => $days,
+            'reason' => $request->reason,
+            'status' => 'pending',
+        ]);
+
+        return response()->json([
+            'id' => $leaveRequest->id,
+            'user_id' => $leaveRequest->user_id,
+            'start_date' => $leaveRequest->start_date,
+            'end_date' => $leaveRequest->end_date,
+            'days' => $leaveRequest->days,
+            'reason' => $leaveRequest->reason,
+            'status' => $leaveRequest->status,
+            'created_at' => $leaveRequest->created_at,
+        ], 201);
     }
 
     /**
@@ -420,5 +439,23 @@ class LeaveRequestController extends Controller
             'cancelled' => 'キャンセル',
             default => $status,
         };
+    }
+    
+    /**
+     * 平日の日数を計算
+     */
+    private function calculateBusinessDays(Carbon $start, Carbon $end): int
+    {
+        $days = 0;
+        $current = $start->copy();
+        
+        while ($current <= $end) {
+            if ($current->isWeekday()) {
+                $days++;
+            }
+            $current->addDay();
+        }
+        
+        return $days;
     }
 }

@@ -9,16 +9,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use App\Models\User;
-use App\Application\Services\UserApplicationService;
-
 class AuthController extends Controller
 {
-    private UserApplicationService $userApplicationService;
-
-    public function __construct(UserApplicationService $userApplicationService)
-    {
-        $this->userApplicationService = $userApplicationService;
-    }
 
     /**
      * ユーザーログイン
@@ -33,9 +25,9 @@ class AuthController extends Controller
         $user = User::where('email', $request->email)->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['認証情報が正しくありません。'],
-            ]);
+            return response()->json([
+                'message' => 'Invalid credentials'
+            ], 401);
         }
 
         $token = $user->createToken('api-token')->plainTextToken;
@@ -58,7 +50,7 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()->delete();
 
-        return response()->json(['message' => 'ログアウトしました'], 204);
+        return response()->json(['message' => 'ログアウトしました'], 200);
     }
 
     /**
@@ -67,7 +59,13 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
-        $remainingDays = $this->userApplicationService->getUserRemainingLeaveDays($user->id);
+        
+        // 使用済み有給日数を計算
+        $usedDays = $user->leaveRequests()
+            ->where('status', 'approved')
+            ->sum('days');
+        
+        $remainingDays = $user->annual_leave_days + $user->carryover_days - $usedDays;
         
         return response()->json([
             'id' => $user->id,
